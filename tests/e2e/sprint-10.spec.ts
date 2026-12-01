@@ -11,7 +11,7 @@
  * CP-78 — Tabla de contadores: estilo visual consistente con el grid (bordes redondeados, badges de turno)
  */
 
-import { test, expect, Page } from "@playwright/test";
+import { test, expect, type Page } from "./fixtures/base";
 import { USERS, ROUTES } from "./config";
 import {
   createDisposableTecnico,

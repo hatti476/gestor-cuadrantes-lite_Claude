@@ -1,4 +1,4 @@
-import { test, expect, Page } from "@playwright/test";
+import { test, expect, type Page } from "./fixtures/base";
 import { loginAsAdmin } from "./helpers";
 
 // Cada test crea su propio usuario desechable y borra solo ese: nunca toca los

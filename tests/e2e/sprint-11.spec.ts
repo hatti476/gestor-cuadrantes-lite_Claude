@@ -11,7 +11,7 @@
  * CP-85 — Eliminar festivo sin turnos festivos muestra toast "Festivo eliminado correctamente."
  */
 
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures/base";
 import { ROUTES } from "./config";
 import { loginAsAdmin, screenshotOnFail } from "./helpers";
 

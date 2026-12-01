@@ -6,7 +6,7 @@
  * specs generan cuadrantes en paralelo contra la misma BD.
  */
 
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures/base";
 import { loginAsAdmin } from "./helpers";
 
 test.beforeEach(async ({ page }) => {

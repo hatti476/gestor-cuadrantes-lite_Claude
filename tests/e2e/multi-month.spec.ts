@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures/base";
 import { loginAsAdmin, loginAsTech, loginAsViewer } from "./helpers";
 
 const MULTI_MONTH_URL = "/multi-month?year=2026&month=5&span=3";

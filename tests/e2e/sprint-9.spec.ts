@@ -8,7 +8,7 @@
  * CP-70 — Continuidad correcta al navegar al mes siguiente tras generar
  */
 
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures/base";
 import { loginAsAdmin, screenshotOnFail } from "./helpers";
 import { loginAs as loginAsRole } from "./helpers/auth-utils";
 import { waitForGenerationComplete, waitForScheduleGrid } from "./helpers/wait-utils";

@@ -10,7 +10,7 @@
  *          y no la muestra para ADMIN
  */
 
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures/base";
 import { ROUTES } from "./config";
 import { loginAsAdmin, loginAsTech, screenshotOnFail } from "./helpers";
 

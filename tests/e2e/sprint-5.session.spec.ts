@@ -2,7 +2,7 @@
  * Sprint 5 (ciclo 2) — SPEC-011: el rol y el estado se revalidan en cada petición.
  */
 
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures/base";
 import { createDisposableTecnico, deleteUserByEmail, login, loginAsAdmin } from "./helpers";
 
 test("CP-183 — TECNICO desactivado con sesión abierta pierde el acceso en su siguiente petición @smoke", async ({

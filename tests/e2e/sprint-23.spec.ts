@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures/base";
 import { loginAsAdmin, loginAsTech, generateScheduleAndWait, screenshotOnFail } from "./helpers";
 
 test("CP-143 — Generación mensual no deja celdas vacías en el grid @smoke", async ({ page }) => {

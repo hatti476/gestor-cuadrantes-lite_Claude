@@ -16,7 +16,7 @@
  * CP-140 — ADMIN puede cambiar la contraseña desde la tabla de usuarios
  */
 
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures/base";
 import { ROUTES } from "./config";
 import { loginAsAdmin, loginAsViewer, loginAsTech } from "./helpers";
 
