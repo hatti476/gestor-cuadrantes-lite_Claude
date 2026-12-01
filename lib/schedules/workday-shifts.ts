@@ -50,9 +50,14 @@ export function pickWorkdayShift(
 ): string {
   const pref = emp.shiftPreference ?? null;
 
-  // Jornada (J): works Mon–Fri with J shift type, always rests on weekends/holidays.
-  // J does not count toward M/T coverage — handled by _pickWeekendShift returning "D".
-  if (pref === "J") return "J";
+  // Jornada (J) and Jornada con noches (JN, SPEC-017): work Mon–Fri with J
+  // shift type, always rest on weekends/holidays. This function is only
+  // reached for days OUTSIDE an active night block — the night block itself
+  // is handled earlier in the main loop ("Priority 3: night block"), which
+  // is the only place JN differs from J (JN is eligible for night rotation,
+  // J never is — see eligibleForNights). J/JN do not count toward M/T
+  // coverage — handled by _pickWeekendShift returning "D".
+  if (pref === "J" || pref === "JN") return "J";
 
   // BUG-56 fix: helper that always records the weekly shift before returning.
   // All paths that can assign M or T when weeklyShift is null must call this.

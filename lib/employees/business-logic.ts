@@ -11,7 +11,7 @@ import { ROLES, type Role } from "@/lib/auth/permissions";
 export const VALID_ROLES = ROLES;
 export type ValidRole = Role;
 
-export const VALID_SHIFT_PREFERENCES = ["M", "T", "J", null] as const;
+export const VALID_SHIFT_PREFERENCES = ["M", "T", "J", "JN", null] as const;
 export type ValidShiftPreference = (typeof VALID_SHIFT_PREFERENCES)[number];
 
 /** Valida que el valor sea una preferencia de turno válida: "M", "T", "J" o null */

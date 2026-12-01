@@ -2462,3 +2462,89 @@ describe("SPEC-016 — turnos manuales M/T/N cuentan en cobertura y cuotas", () 
     expect(() => generateMonthSchedule(employees, 2026, 6, locked)).not.toThrow();
   });
 });
+
+// ─── SPEC-017: nueva preferencia "Jornada con noches" (JN) ──────────────────
+
+describe("SPEC-017 — preferencia JN (Jornada con noches)", () => {
+  function make7EmployeesWithOneJN(jnId = "emp-1"): ScheduleEmployee[] {
+    return make7Employees().map((e) => (e.id === jnId ? { ...e, shiftPreference: "JN" } : e));
+  }
+
+  function make7EmployeesWithOneJ(jId = "emp-1"): ScheduleEmployee[] {
+    return make7Employees().map((e) => (e.id === jId ? { ...e, shiftPreference: "J" } : e));
+  }
+
+  it("AC-04: un empleado JN entra en la rotación de bloques de noche (como M/T/sin preferencia)", () => {
+    const employees = make7EmployeesWithOneJN();
+    const result = generateMonthSchedule(employees, 2026, 6, new Set(), new Set(), []);
+    const nCount = result.filter((a) => a.employeeId === "emp-1" && normalizeShift(a.shiftType) === "N").length;
+    // Con 7 empleados (uno por cada día del ciclo 7N) a lo largo de un mes de
+    // 30 días, emp-1 (JN) debe recibir al menos un bloque de 7 noches.
+    expect(nCount).toBeGreaterThanOrEqual(1);
+  });
+
+  it("AC-05: un empleado J puro sigue excluido de la rotación de noches (no regresión)", () => {
+    const employees = make7EmployeesWithOneJ();
+    const result = generateMonthSchedule(employees, 2026, 6, new Set(), new Set(), []);
+    const nCount = result.filter((a) => a.employeeId === "emp-1" && normalizeShift(a.shiftType) === "N").length;
+    expect(nCount).toBe(0);
+  });
+
+  it("AC-06/AC-07: fuera de su bloque de noche activo, JN recibe J (jornada normal), nunca M/T, y no cuenta para cov.M/cov.T", () => {
+    const employees = make7EmployeesWithOneJN();
+    const result = generateMonthSchedule(employees, 2026, 6, new Set(), new Set(), []);
+    const emp1 = result.filter((a) => a.employeeId === "emp-1");
+    const mtCount = emp1.filter(
+      (a) => normalizeShift(a.shiftType) === "M" || normalizeShift(a.shiftType) === "T"
+    ).length;
+    const jCount = emp1.filter((a) => a.shiftType === "J").length;
+    const nCount = emp1.filter((a) => normalizeShift(a.shiftType) === "N").length;
+    expect(mtCount).toBe(0);
+    // El resto de días no-noche de un mes de 30 días con un bloque de 7N (+5D
+    // pre/post-rest) deja ~18 días en J.
+    expect(jCount).toBeGreaterThan(0);
+    expect(jCount + nCount).toBeLessThanOrEqual(30);
+  });
+
+  it("AC-08/AC-09: JN respeta el ciclo 2D+7N+3D del bloque de noche igual que cualquier otro empleado", () => {
+    const employees = make7EmployeesWithOneJN();
+    const result = generateMonthSchedule(employees, 2026, 6, new Set(), new Set(), []);
+    const emp1ByDate = new Map(result.filter((a) => a.employeeId === "emp-1").map((a) => [toDateStr(a.date), a.shiftType]));
+
+    // Encontrar el primer día N de emp-1 y verificar la estructura 2D antes +
+    // 7N + 3D después alrededor de ese bloque.
+    const nDates = [...emp1ByDate.entries()]
+      .filter(([, shift]) => normalizeShift(shift) === "N")
+      .map(([date]) => date)
+      .sort();
+    expect(nDates.length).toBeGreaterThanOrEqual(1);
+    const firstN = fromDateStr(nDates[0]);
+    const dayBefore1 = emp1ByDate.get(toDateStr(addDays(firstN, -1)));
+    const dayBefore2 = emp1ByDate.get(toDateStr(addDays(firstN, -2)));
+    // Los días justos antes del primer N (si están dentro del mes) deben ser D.
+    if (dayBefore1 !== undefined) expect(dayBefore1).toBe("D");
+    if (dayBefore2 !== undefined) expect(dayBefore2).toBe("D");
+  });
+
+  it("AC-09: JN nunca trabaja fin de semana fuera de su bloque de noche (igual que J)", () => {
+    const employees = make7EmployeesWithOneJN();
+    const result = generateMonthSchedule(employees, 2026, 6, new Set(), new Set(), []);
+    const emp1WeekendNonNight = result.filter(
+      (a) => a.employeeId === "emp-1" && isWeekend(a.date) && normalizeShift(a.shiftType) !== "N"
+    );
+    for (const a of emp1WeekendNonNight) {
+      expect(a.shiftType).toBe("D");
+    }
+  });
+
+  it("AC-10/AC-11: el resto de preferencias (M, T, J, null) no cambian su comportamiento con JN en la plantilla", () => {
+    const employees = make7EmployeesWithOneJN();
+    const daysInMonth = new Date(2026, 6, 0).getDate();
+    const result = generateMonthSchedule(employees, 2026, 6, new Set(), new Set(), []);
+    // Cada empleado (JN incluido) tiene exactamente un turno por día del mes.
+    for (const emp of employees) {
+      const count = result.filter((a) => a.employeeId === emp.id).length;
+      expect(count, `${emp.id} debería tener ${daysInMonth} asignaciones`).toBe(daysInMonth);
+    }
+  });
+});

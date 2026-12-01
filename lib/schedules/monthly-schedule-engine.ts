@@ -495,7 +495,8 @@ export function generateMonthSchedule(
 
     const availableForPackage = (enforceRestWindow: boolean): ScheduleEmployee[] =>
       sortedEmps.filter((e) => {
-        if (e.shiftPreference === "J") return false;
+        // SPEC-017: JN never works weekend packages outside its night block.
+        if (e.shiftPreference === "J" || e.shiftPreference === "JN") return false;
         if (packageDates.length === 0) return false;
 
         for (const packageDate of packageDates) {
@@ -659,7 +660,7 @@ export function generateMonthSchedule(
       if (targetShift === "TF" && cov.T >= 1) return false;
 
       const employee = sortedEmps.find((e) => e.id === employeeId);
-      if (!employee || employee.shiftPreference === "J") return false;
+      if (!employee || employee.shiftPreference === "J" || employee.shiftPreference === "JN") return false;
 
       for (const packageDateStr of packageDateStrs) {
         if (packageDateStr < toDateStr(date)) continue;
@@ -1034,7 +1035,7 @@ export function generateMonthSchedule(
     if (forcedRestDates.has(key)) return false;
 
     const employee = sortedEmps.find((e) => e.id === employeeId);
-    if (!employee || employee.shiftPreference === "J") return false;
+    if (!employee || employee.shiftPreference === "J" || employee.shiftPreference === "JN") return false;
 
     const targetBase = normalizeShift(targetShift);
     const previousShift = getGeneratedOrExistingShift(employeeId, addDays(date, -1));
@@ -1179,7 +1180,7 @@ export function generateMonthSchedule(
             if (existingDates.has(key)) return false;
             if (forcedRestDates.has(key)) return false; // HARD: never convert forced rest to work
             if (nightPlan.has(key)) return false; // night-block days (pre/post-rest) cannot become work
-            if (employee.shiftPreference === "J") return false;
+            if (employee.shiftPreference === "J" || employee.shiftPreference === "JN") return false;
             // Transition safety: never create an invalid shift sequence (e.g. N→M)
             const lrPrev = getGeneratedOrExistingShift(employee.id, addDays(date, -1));
             if (lrPrev && isValidShiftType(lrPrev) && isValidShiftType(targetShift)) {
@@ -1383,7 +1384,7 @@ export function generateMonthSchedule(
     const pkgPrev2Wk = toDateStr(addDays(fromDateStr(pkgWk), -14));
 
     const isValidCandidate = (employee: ScheduleEmployee): boolean => {
-      if (employee.id === employeeId || employee.shiftPreference === "J") return false;
+      if (employee.id === employeeId || employee.shiftPreference === "J" || employee.shiftPreference === "JN") return false;
       return packageDates.every((date) => {
         const targetShift = applyChristmasSpecialRule(targetBase === "M" ? "MF" : "TF", date);
         return canRepairCoverageWithShift(employee.id, date, targetShift);
@@ -1630,7 +1631,7 @@ export function generateMonthSchedule(
           if (existingDates.has(key)) continue;
           if (nightPlan.has(key)) continue;
           if (forcedRestDates.has(key)) continue;
-          if (emp.shiftPreference === "J") continue;
+          if (emp.shiftPreference === "J" || emp.shiftPreference === "JN") continue;
 
           const prevShift = getGeneratedOrExistingShift(emp.id, addDays(date, -1));
           if (prevShift && isValidShiftType(prevShift) && isValidShiftType(toShift)) {

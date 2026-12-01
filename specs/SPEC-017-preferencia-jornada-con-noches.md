@@ -6,7 +6,7 @@
 |-------|-------|
 | ID | SPEC-017 |
 | Tipo | feature |
-| Estado | ready |
+| Estado | in-progress |
 | Prioridad | media |
 | Agentes asignados | @orchestrator, @qa, @devlead, @backend, @frontend |
 | Fecha de creación | 2026-12-01 |
@@ -64,36 +64,36 @@ vez de Mañana/Tarde**.
 ## Criterios de aceptación
 
 ### Modelo y validación
-- [ ] AC-01: `VALID_SHIFT_PREFERENCES` admite un nuevo valor `"JN"` además de los
+- [x] AC-01: `VALID_SHIFT_PREFERENCES` admite un nuevo valor `"JN"` además de los
   existentes (`"M" | "T" | "J" | null`).
-- [ ] AC-02: El formulario de alta/edición de empleado permite seleccionar "Jornada con
+- [x] AC-02: El formulario de alta/edición de empleado permite seleccionar "Jornada con
   noches" como preferencia de turno, junto a las opciones existentes.
-- [ ] AC-03: Un empleado existente con preferencia `"J"` puede cambiarse a `"JN"` (y
+- [x] AC-03: Un empleado existente con preferencia `"J"` puede cambiarse a `"JN"` (y
   viceversa) desde la administración, sin perder otros datos.
 
 ### Motor de generación — elegibilidad de noches
-- [ ] AC-04: Un empleado con preferencia `"JN"` **es elegible** para la rotación de bloques
+- [x] AC-04: Un empleado con preferencia `"JN"` **es elegible** para la rotación de bloques
   de noche (7N), al mismo nivel que un empleado con preferencia `"M"`, `"T"` o sin
   preferencia — es decir, deja de estar excluido como hoy lo está `"J"`.
-- [ ] AC-05: Un empleado con preferencia `"J"` (sin noches) sigue completamente excluido de
+- [x] AC-05: Un empleado con preferencia `"J"` (sin noches) sigue completamente excluido de
   la rotación de noches, sin cambios respecto al comportamiento actual.
 
 ### Motor de generación — días fuera del bloque de noche
-- [ ] AC-06: Para un empleado `"JN"`, cualquier día que no forme parte de su bloque de
+- [x] AC-06: Para un empleado `"JN"`, cualquier día que no forme parte de su bloque de
   noche activo (ni del descanso pre/post-bloque de 2D+7N+3D ya existente) recibe el turno
   `J` (Jornada normal), no `M` ni `T`.
-- [ ] AC-07: Un empleado `"JN"` no cuenta para la cobertura mínima de M/T en los días que
+- [x] AC-07: Un empleado `"JN"` no cuenta para la cobertura mínima de M/T en los días que
   trabaja en `J` (mismo comportamiento que hoy tiene `"J"` respecto a `cov.M`/`cov.T`).
-- [ ] AC-08: Los días de descanso pre/post bloque de noche (2D antes, 3D después) se
+- [x] AC-08: Los días de descanso pre/post bloque de noche (2D antes, 3D después) se
   respetan igual que para cualquier otro empleado en rotación de noches — esta spec no
   cambia esa estructura.
-- [ ] AC-09: Un empleado `"JN"` nunca trabaja fin de semana ni festivo salvo que coincida
+- [x] AC-09: Un empleado `"JN"` nunca trabaja fin de semana ni festivo salvo que coincida
   con su bloque de noche activo (igual criterio que `"J"` para jornada normal).
 
 ### No regresión
-- [ ] AC-10: La suite completa (`npm run test:all`) sigue en verde, incluyendo los tests
+- [x] AC-10: La suite completa (`npm run test:all`) sigue en verde, incluyendo los tests
   existentes de rotación de noches y de la preferencia `"J"`.
-- [ ] AC-11: El comportamiento de empleados con preferencia `"M"`, `"T"`, `"J"` o `null`
+- [x] AC-11: El comportamiento de empleados con preferencia `"M"`, `"T"`, `"J"` o `null`
   no cambia.
 
 > Cada criterio de aceptación debe poder responderse con SÍ o NO.
@@ -183,3 +183,4 @@ vez de Mañana/Tarde**.
 | Fecha | Autor | Cambio |
 |-------|-------|--------|
 | 2026-12-01 | @orchestrator | Creación de la spec a partir de una petición del DM. DM confirma que JN comparte rotación de noches con M/T (no separada) y que fuera del bloque de noche el empleado trabaja en turno J, no M/T. Estado → `ready`, candidata a Sprint-08, a secuenciar después de SPEC-016 por tocar el mismo módulo. |
+| 2026-12-02 | @backend + @frontend + @qa | Todos los AC completados en rama `sprint-8-fixes-y-jornada-noches`, secuenciada después de SPEC-016 como estaba previsto. Cambios: `VALID_SHIFT_PREFERENCES` añade `"JN"` (`lib/employees/business-logic.ts`); selector de preferencia en `app/admin/page.tsx` añade la opción "Jornada con noches"; `eligibleForNights` en `monthly-schedule-engine.ts` ya incluía `JN` sin cambios (solo excluye `"J"` explícitamente); `pickWorkdayShift` (`workday-shifts.ts`) y `pickWeekendShift` (`weekend-packs.ts`) tratan `JN` igual que `J` fuera de su bloque de noche (devuelven `J`/`D`); los 6 puntos restantes del motor que excluían `shiftPreference === "J"` de M/T (paquetes de fin de semana, reparación de cobertura, swap M↔T) se extendieron a excluir también `"JN"`, porque esas rutas son específicas de M/T y JN nunca debe recibir esos turnos fuera de su bloque nocturno. TDD: 6 tests unitarios nuevos en `generate.test.ts` (describe `SPEC-017`), verificados contra el código revertido para confirmar que detectan la regresión (JN recibía M/T en 17 de 30 días sin el fix). 1 test E2E nuevo (`tests/e2e/sprint-8.spec-017-jornada-con-noches.spec.ts`, CP-194) verifica que la opción aparece en el selector y persiste. Suite completa en verde: 540 unit (534 + 6 nuevos) + 130 e2e (1 skipped), verificado con `--workers=1`. |

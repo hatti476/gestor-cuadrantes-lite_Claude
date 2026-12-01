@@ -143,11 +143,16 @@ describe("isValidShiftPreference", () => {
     expect(isValidShiftPreference(0)).toBe(false);
   });
 
-  it("VALID_SHIFT_PREFERENCES contiene exactamente M, T, J y null", () => {
+  it("VALID_SHIFT_PREFERENCES contiene exactamente M, T, J, JN y null", () => {
     expect(VALID_SHIFT_PREFERENCES).toContain("M");
     expect(VALID_SHIFT_PREFERENCES).toContain("T");
     expect(VALID_SHIFT_PREFERENCES).toContain("J");
+    expect(VALID_SHIFT_PREFERENCES).toContain("JN");
     expect(VALID_SHIFT_PREFERENCES).toContain(null);
-    expect(VALID_SHIFT_PREFERENCES).toHaveLength(4);
+    expect(VALID_SHIFT_PREFERENCES).toHaveLength(5);
+  });
+
+  it("isValidShiftPreference acepta JN (Jornada con noches, SPEC-017)", () => {
+    expect(isValidShiftPreference("JN")).toBe(true);
   });
 });
