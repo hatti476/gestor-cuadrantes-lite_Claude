@@ -808,11 +808,24 @@ export function generateMonthSchedule(
       const key = `${emp.id}|${dateStr}`;
       const state = stateMap.get(emp.id)!;
 
-      // Priority 1: existing / locked (manual, V, B) — skip, do not emit
+      // Priority 1: existing / locked (manual, V, B) — skip, do not emit.
+      // SPEC-016 fix: a locked M/T/N shift must still count toward the day's
+      // coverage (cov.M/cov.T) and the employee's quotas/weekly consistency
+      // (mCount/tCount/weekShift) — otherwise the rest of the month is
+      // generated as if that slot were still uncovered (duplicate M/T the
+      // same day) and the employee's real M/T load is ignored (quota
+      // imbalance). V/B/D are unaffected: normalizeShift leaves them as-is
+      // and _updateState only touches cov/mCount/tCount for M/T.
       if (existingDates.has(key)) {
-        // Reset consecutive tracking conservatively
-        state.consecutiveShift = null;
-        state.consecutiveCount = 0;
+        const existingShift = options.existingAssignments?.get(key) ?? null;
+        if (existingShift) {
+          _updateState(state, existingShift, wKey, cov);
+        } else {
+          // No se conoce el turno real (solo que está bloqueado) — mantener
+          // el reset conservador.
+          state.consecutiveShift = null;
+          state.consecutiveCount = 0;
+        }
         continue;
       }
 

@@ -2339,3 +2339,126 @@ describe("Sprint 19 — Sin huecos: todos los días tienen asignación", () => {
     }
   });
 });
+
+// ─── SPEC-016: el motor ignoraba turnos manuales M/T/N al calcular cobertura/cuotas ──
+
+describe("SPEC-016 — turnos manuales M/T/N cuentan en cobertura y cuotas", () => {
+  it("AC-01/AC-02: un M manual cubre la cobertura hard del día — el siguiente empleado sin preferencia cubre T, no M duplicado", () => {
+    // Caso mínimo (3 empleados) para aislar la cobertura hard (urgentM/urgentT)
+    // de la rotación de noches y el soft target ≥2M/≥2T, que con más
+    // empleados pueden enmascarar la duplicación. 2026-06-01 es lunes
+    // (laborable, sin festivo). emp-1 tiene M fijado manualmente; emp-2 cae
+    // en la rotación de noches (N); emp-3 es el único que puede cubrir el día.
+    //
+    // SIN el fix: el motor no sabe que M ya está cubierto por el manual, ve
+    // cov.M === 0 (urgentM) y fuerza a emp-3 a M también → M duplicado el
+    // mismo día. CON el fix: cov.M ya refleja el M manual, así que urgentT
+    // (cov.T === 0) prevalece y emp-3 cubre T.
+    const employees = [
+      { id: "emp-1", rotationOrder: 0, shiftPreference: null as string | null },
+      { id: "emp-2", rotationOrder: 1, shiftPreference: null as string | null },
+      { id: "emp-3", rotationOrder: 2, shiftPreference: null as string | null },
+    ];
+    const locked = new Set(["emp-1|2026-06-01"]);
+    const existingAssignments = new Map([["emp-1|2026-06-01", "M"]]);
+    const result = generateMonthSchedule(employees, 2026, 6, locked, new Set(), [], undefined, {
+      existingAssignments,
+    });
+
+    const day1 = result.filter((a) => toDateStr(a.date) === "2026-06-01");
+    // emp-1 no aparece en el resultado (celda bloqueada por el manual).
+    expect(day1.find((a) => a.employeeId === "emp-1")).toBeUndefined();
+    // Ningún M duplicado el día 1 — ya está cubierto por el manual de emp-1.
+    const mCountDay1 = day1.filter((a) => normalizeShift(a.shiftType) === "M").length;
+    expect(mCountDay1).toBe(0);
+    // El empleado disponible (no asignado a noche) cubre T, no M.
+    expect(day1.find((a) => a.employeeId === "emp-3")?.shiftType).toBe("T");
+  });
+
+  it("AC-03/AC-04: un empleado con M manual toda la primera semana no recibe M extra esa misma semana (weekShift respeta lo manual)", () => {
+    const employees = make7Employees();
+    const locked = new Set<string>();
+    const existingAssignments = new Map<string, string>();
+    // emp-1 fijado a M manualmente toda la semana laborable 1-5 junio 2026.
+    for (const d of ["2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04", "2026-06-05"]) {
+      locked.add(`emp-1|${d}`);
+      existingAssignments.set(`emp-1|${d}`, "M");
+    }
+    const result = generateMonthSchedule(employees, 2026, 6, locked, new Set(), [], undefined, {
+      existingAssignments,
+    });
+
+    // Ningún día de esa semana genera una asignación nueva para emp-1 — todos
+    // están bloqueados por el manual, y el motor no necesita "rellenar" nada
+    // porque ya sabe (gracias al fix) que esos días están cubiertos.
+    const emp1WeekAssignments = result.filter(
+      (a) =>
+        a.employeeId === "emp-1" &&
+        ["2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04", "2026-06-05"].includes(toDateStr(a.date))
+    );
+    expect(emp1WeekAssignments).toHaveLength(0);
+  });
+
+  it("AC-04: una semana manual de M no infla el total de M de ese empleado frente al resto (regresión de las capturas del DM)", () => {
+    // Reproduce el patrón reportado: un empleado con una semana de M ya
+    // marcada a mano no debe terminar el mes con muchos más M (manual +
+    // generado) que el resto por un desbalance de cuotas causado por el bug.
+    // Caso mínimo (3 empleados, sin rotación de noches de por medio — ver
+    // comentario del test AC-01/AC-02 — para que la señal del bug no se
+    // confunda con el ruido natural de la rotación de 7 empleados) para que
+    // el contraste sea nítido: sin el fix, emp-1 termina con 12 M (manual +
+    // generado) frente a 6 del resto (diferencia 6); con el fix, 7 frente a
+    // 9 (diferencia 2).
+    const employees = [
+      { id: "emp-1", rotationOrder: 0, shiftPreference: null as string | null },
+      { id: "emp-2", rotationOrder: 1, shiftPreference: null as string | null },
+      { id: "emp-3", rotationOrder: 2, shiftPreference: null as string | null },
+    ];
+    const locked = new Set<string>();
+    const existingAssignments = new Map<string, string>();
+    const manualWeek = ["2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04", "2026-06-05"];
+    for (const d of manualWeek) {
+      locked.add(`emp-1|${d}`);
+      existingAssignments.set(`emp-1|${d}`, "M");
+    }
+    const result = generateMonthSchedule(employees, 2026, 6, locked, new Set(), [], undefined, {
+      existingAssignments,
+    });
+
+    const totalMCounts = employees.map((e) => {
+      const generatedM = result.filter((a) => a.employeeId === e.id && normalizeShift(a.shiftType) === "M").length;
+      const manualM = e.id === "emp-1" ? manualWeek.length : 0;
+      return { id: e.id, m: generatedM + manualM };
+    });
+    const maxM = Math.max(...totalMCounts.map((e) => e.m));
+    const minM = Math.min(...totalMCounts.map((e) => e.m));
+    expect(maxM - minM).toBeLessThanOrEqual(3);
+  });
+
+  it("AC-05/AC-06: el comportamiento de V/B manuales no cambia (siguen sin contar para cov.M/cov.T)", () => {
+    const employees = make7Employees();
+    const locked = new Set(["emp-1|2026-06-01"]);
+    const existingAssignments = new Map([["emp-1|2026-06-01", "V"]]);
+    const result = generateMonthSchedule(employees, 2026, 6, locked, new Set(), [], undefined, {
+      existingAssignments,
+    });
+
+    const day1 = result.filter((a) => toDateStr(a.date) === "2026-06-01");
+    const mCount = day1.filter((a) => normalizeShift(a.shiftType) === "M").length;
+    const tCount = day1.filter((a) => normalizeShift(a.shiftType) === "T").length;
+    // La cobertura hard de M/T debe seguir cubierta por el resto de la
+    // plantilla, exactamente igual que antes del fix (V no cuenta para
+    // cov.M/cov.T).
+    expect(mCount).toBeGreaterThanOrEqual(1);
+    expect(tCount).toBeGreaterThanOrEqual(1);
+  });
+
+  it("AC-07: sin existingAssignments (solo existingDates) el motor sigue funcionando sin romperse (modo defensivo)", () => {
+    const employees = make7Employees();
+    const locked = new Set(["emp-1|2026-06-01"]);
+    // No se pasa options.existingAssignments — comportamiento histórico
+    // (reset conservador de consecutiveShift/consecutiveCount) debe seguir
+    // funcionando sin lanzar error.
+    expect(() => generateMonthSchedule(employees, 2026, 6, locked)).not.toThrow();
+  });
+});

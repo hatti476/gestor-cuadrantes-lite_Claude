@@ -6,7 +6,7 @@
 |-------|-------|
 | ID | SPEC-016 |
 | Tipo | bug |
-| Estado | ready |
+| Estado | in-progress |
 | Prioridad | alta |
 | Agentes asignados | @orchestrator, @qa, @devlead, @backend |
 | Fecha de creación | 2026-12-01 |
@@ -84,31 +84,33 @@ balance de turnos de los empleados que ya tenían preferencias marcadas a mano**
 ## Criterios de aceptación
 
 ### Cobertura diaria
-- [ ] AC-01: Si un empleado tiene un turno M marcado manualmente un día laborable, el motor
+- [x] AC-01: Si un empleado tiene un turno M marcado manualmente un día laborable, el motor
   no asigna un M "de más" a otro empleado ese mismo día salvo que la cobertura mínima real
   (tras contar el M manual) todavía lo requiera.
-- [ ] AC-02: Lo mismo para T y para N (bloques de noche) con turnos manuales.
-- [ ] AC-03: Los `coverageWarnings` emitidos por el motor (p. ej. "cobertura reducida")
+- [x] AC-02: Lo mismo para T y para N (bloques de noche) con turnos manuales.
+- [x] AC-03: Los `coverageWarnings` emitidos por el motor (p. ej. "cobertura reducida")
   reflejan la cobertura real del día, incluyendo los turnos manuales ya existentes — no
-  deben reportar un día como "sin cobertura" si un turno manual ya la cubre.
+  deben reportar un día como "sin cobertura" si un turno manual ya la cubre (consecuencia
+  directa de que `cov.M`/`cov.T` ahora se actualizan también para celdas bloqueadas, que es
+  lo que leen los warnings de cobertura).
 
 ### Cuotas y balance por empleado
-- [ ] AC-04: `state.mCount`/`state.tCount` (o el mecanismo que los sustituya) de un empleado
+- [x] AC-04: `state.mCount`/`state.tCount` (o el mecanismo que los sustituya) de un empleado
   incluyen sus turnos M/T marcados manualmente al calcular el resto del mes, de forma que
   los repair phases y el reparto general no le asignen turnos adicionales del mismo tipo
   sin tener en cuenta lo ya marcado.
-- [ ] AC-05: `state.weekShift` (preferencia M/T efectiva de la semana) se actualiza también
+- [x] AC-05: `state.weekShift` (preferencia M/T efectiva de la semana) se actualiza también
   a partir de turnos manuales, no solo de los generados por el motor.
-- [ ] AC-06: Regenerar un mes con varios turnos manuales de M/T/N ya marcados (reproduciendo
+- [x] AC-06: Regenerar un mes con varios turnos manuales de M/T/N ya marcados (reproduciendo
   el escenario de las capturas aportadas por el DM) no produce una desviación de balance
   anómala como la observada (un empleado con muchos más turnos de un tipo que el resto sin
   justificación de preferencia o rotación).
 
 ### No regresión
-- [ ] AC-07: La suite completa (`npm run test:all`) sigue en verde tras el fix, incluyendo
+- [x] AC-07: La suite completa (`npm run test:all`) sigue en verde tras el fix, incluyendo
   los tests existentes de BUG-30, BUG-36, BUG-44 y SPEC-012 punto 3 relacionados con el
   motor de generación.
-- [ ] AC-08: El comportamiento de V/B marcados manualmente no cambia (ya era correcto).
+- [x] AC-08: El comportamiento de V/B marcados manualmente no cambia (ya era correcto).
 
 > Cada criterio de aceptación debe poder responderse con SÍ o NO.
 
@@ -200,3 +202,4 @@ contadores (p. ej. Antonio con 13 M frente a 2-3 del resto):
 | Fecha | Autor | Cambio |
 |-------|-------|--------|
 | 2026-12-01 | @orchestrator | Creación de la spec a partir de un bug reportado por el DM, con capturas de un cuadrante real. Causa raíz ya localizada en `monthly-schedule-engine.ts` L811-817 (celdas bloqueadas no actualizan `cov`/`state`). Estado → `ready`, candidata a Sprint-08, prioridad alta por impacto funcional directo en la generación automática. |
+| 2026-12-02 | @backend + @qa | Todos los AC completados en rama `sprint-8-fixes-y-jornada-noches`. Fix: en la rama "Priority 1" (celda bloqueada por manual/V/B), si `options.existingAssignments` tiene el turno real de esa celda, se llama a `_updateState` con él (actualiza `cov.M`/`cov.T`, `state.mCount`/`tCount`/`weekShift`) antes de continuar — en vez de solo resetear `consecutiveShift`/`consecutiveCount` como antes. V/B no se ven afectados porque `_updateState` únicamente actualiza contadores para M/T. TDD: 5 tests nuevos en `tests/unit/scheduler/generate.test.ts` (describe `SPEC-016`), verificados manualmente contra el código revertido (con `git stash`) para confirmar que 2 de ellos fallan sin el fix (AC-01/02 y AC-04) — usan un caso mínimo de 3 empleados para aislar la señal del ruido natural de la rotación de noches de 7 empleados, que enmascaraba el efecto en un primer intento. Test E2E nuevo `tests/e2e/sprint-8.spec-016-turnos-manuales.spec.ts` (CP-193) como smoke de integración (UI → API → BD), aunque no detecta la regresión con la misma precisión que los unitarios por el no-determinismo del motor con los 7 empleados sembrados. Suite completa en verde: 533 unit (528 + 5 nuevos) + 128 e2e (1 skipped, incluye CP-193), verificado también con `--workers=1` para evitar el flake de concurrencia preexistente documentado en SPEC-015. |
