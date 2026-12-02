@@ -101,6 +101,15 @@ export function buildPrevMonthTrailingState(
  *  - If an employee had ≥7 trailing nights    → assign 3 post-rest D.
  *  - If an employee had 2 trailing post-rest D → assign 1 more post-rest D.
  *  - A locked date (vacation/baja in existingDates) interrupts the continuation.
+ *
+ * SPEC-018 fix: the continuation also stops if the date is already claimed
+ * by a manual N/NF confirmation for a DIFFERENT employee (`manualNightDates`).
+ * Before this fix, an employee's trailing night block from the previous
+ * month could continue into a day another employee had manually confirmed
+ * as their own N/NF shift, duplicating night coverage on that day.
+ *
+ * @param manualNightDates  Set of "empId|YYYY-MM-DD" where the employee has
+ *                            a manual N/NF shift confirmed for the NEW month.
  */
 export function applyCrossMonthNightBlocks(
   prevMonthTail: PrevMonthTailEntry[],
@@ -108,9 +117,17 @@ export function applyCrossMonthNightBlocks(
   month: number,
   existingDates: Set<string>,
   nightPlan: Map<string, string>,
-  crossMonthRestDates: Set<string>
+  crossMonthRestDates: Set<string>,
+  manualNightDates: Set<string> = new Set()
 ): void {
   if (prevMonthTail.length === 0) return;
+
+  const manualNightDatesByDate = new Set<string>();
+  for (const key of manualNightDates) {
+    const sep = key.lastIndexOf("|");
+    if (sep === -1) continue;
+    manualNightDatesByDate.add(key.slice(sep + 1));
+  }
 
   const prevByEmpNight = new Map<string, PrevMonthTailEntry[]>();
   for (const p of prevMonthTail) {
@@ -177,6 +194,11 @@ export function applyCrossMonthNightBlocks(
         const ds = toDateStr(contDate);
         const empKey = `${empId}|${ds}`;
         if (existingDates.has(empKey)) break;
+        // SPEC-018: stop the continuation if this date is already claimed by
+        // a DIFFERENT employee's manual N/NF confirmation — that coverage is
+        // already resolved, so this employee's trailing block must not
+        // overwrite or duplicate it.
+        if (manualNightDatesByDate.has(ds) && !manualNightDates.has(empKey)) break;
         // Remove conflicting N from any other employee assigned to this date.
         // Only remove N's from employees who also have cross-month trailing nights
         // (i.e., also in prevByEmpNight). Rotation-assigned N's from employees with

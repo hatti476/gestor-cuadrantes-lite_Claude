@@ -132,3 +132,64 @@ describe("applyCrossMonthNightBlocks – BUG-48: consecutive nights with rotatio
     expect(nightPlan.get("B|2026-06-08")).toBe("N");
   });
 });
+
+describe("applyCrossMonthNightBlocks – SPEC-018: respeta N/NF manual de otro empleado", () => {
+  const year = 2026;
+  const month = 6; // June
+
+  it("detiene la continuación si el día ya está reclamado por el N manual de OTRO empleado", () => {
+    // Reproduce el caso real encontrado al validar SPEC-018 con datos de
+    // producción: el empleado A (p. ej. Paco con preferencia JN) termina el
+    // mes anterior a mitad de su bloque de noche (5 noches, 2 pendientes).
+    // El empleado B (David) marca manualmente N el día 1 del nuevo mes — un
+    // día arbitrario, no relacionado con la rotación de A. Antes del fix,
+    // la continuación de A sobreescribía ese día igualmente (duplicado).
+    const prevMonthTail: PrevMonthTailEntry[] = [
+      { employeeId: "A", date: "2026-05-27", shiftType: "N" },
+      { employeeId: "A", date: "2026-05-28", shiftType: "N" },
+      { employeeId: "A", date: "2026-05-29", shiftType: "N" },
+      { employeeId: "A", date: "2026-05-30", shiftType: "N" },
+      { employeeId: "A", date: "2026-05-31", shiftType: "N" },
+    ];
+
+    const nightPlan = new Map<string, string>();
+    const existingDates = new Set<string>(["B|2026-06-01"]);
+    const manualNightDates = new Set<string>(["B|2026-06-01"]);
+    const crossMonthRestDates = new Set<string>();
+
+    applyCrossMonthNightBlocks(
+      prevMonthTail,
+      year,
+      month,
+      existingDates,
+      nightPlan,
+      crossMonthRestDates,
+      manualNightDates
+    );
+
+    // A NO debe continuar su bloque el 1 de junio — ese día ya está
+    // reclamado por el N manual de B.
+    expect(nightPlan.get("A|2026-06-01")).toBeUndefined();
+    // B's manual night itself is not written by this function (it comes
+    // from existingAssignments elsewhere), but nothing here overwrites it.
+    expect(nightPlan.get("B|2026-06-01")).toBeUndefined();
+  });
+
+  it("sin manualNightDates (compatibilidad), la continuación sigue funcionando como antes", () => {
+    const prevMonthTail: PrevMonthTailEntry[] = [
+      { employeeId: "A", date: "2026-05-27", shiftType: "N" },
+      { employeeId: "A", date: "2026-05-28", shiftType: "N" },
+      { employeeId: "A", date: "2026-05-29", shiftType: "N" },
+      { employeeId: "A", date: "2026-05-30", shiftType: "N" },
+      { employeeId: "A", date: "2026-05-31", shiftType: "N" },
+    ];
+    const nightPlan = new Map<string, string>();
+    const existingDates = new Set<string>();
+    const crossMonthRestDates = new Set<string>();
+
+    applyCrossMonthNightBlocks(prevMonthTail, year, month, existingDates, nightPlan, crossMonthRestDates);
+
+    expect(nightPlan.get("A|2026-06-01")).toBe("N");
+    expect(nightPlan.get("A|2026-06-02")).toBe("N");
+  });
+});

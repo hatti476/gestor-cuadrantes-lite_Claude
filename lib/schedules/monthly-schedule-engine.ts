@@ -236,7 +236,10 @@ export function generateMonthSchedule(
 
   // ── Night block continuity from prevMonthTail ─────────────────────────────
   // Extracted to cross-month.ts → applyCrossMonthNightBlocks
-  applyCrossMonthNightBlocks(prevMonthTail, year, month, existingDates, nightPlan, crossMonthRestDates);
+  // SPEC-018: pass manualNightDates so a trailing night block from the
+  // previous month does not continue into a day another employee has
+  // manually confirmed as their own N/NF shift.
+  applyCrossMonthNightBlocks(prevMonthTail, year, month, existingDates, nightPlan, crossMonthRestDates, manualNightDates);
 
   // ── Prev-month trailing state ─────────────────────────────────────────────
   // Extracted to cross-month.ts → buildPrevMonthTrailingState
