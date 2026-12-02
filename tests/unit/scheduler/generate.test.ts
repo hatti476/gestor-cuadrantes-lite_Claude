@@ -1110,6 +1110,86 @@ describe("resolveNightBlocks — el empleado de reemplazo no recibe dos semanas 
   });
 });
 
+// ─── SPEC-018: turnos N/NF manuales no se tienen en cuenta en la rotación de noches ──
+
+describe("SPEC-018 — resolveNightBlocks respeta N/NF manuales confirmados (no son conflicto)", () => {
+  it("si el empleado marca manualmente N en SU PROPIO bloque calculado, el bloque no se transfiere a otro", () => {
+    // Antes del fix: resolveNightBlocks trataba CUALQUIER día bloqueado del
+    // empleado dentro de sus N-days como un conflicto (V/B) que exige
+    // transferencia — sin distinguir que el bloqueo es, en realidad, el
+    // propio empleado confirmando a mano el turno N que ya le toca por
+    // rotación. Resultado: el bloque se transfería a otro igualmente,
+    // duplicando cobertura esos días.
+    const ids = ["emp-1", "emp-2", "emp-3", "emp-4", "emp-5", "emp-6", "emp-7"];
+    const raw = computeNightBlocks(2026, 6, ids);
+    const firstBlock = raw.find((b) => b.employeeId === "emp-1")!;
+    const nDays = [...nightBlockDays(firstBlock).entries()]
+      .filter(([, s]) => s === "N")
+      .map(([d]) => d);
+
+    // emp-1 confirma manualmente N en esos mismos días (no es V/B, es su propio turno).
+    const existingDates = new Set(nDays.map((d) => `emp-1|${d}`));
+    const manualNightDates = new Set(nDays.map((d) => `emp-1|${d}`));
+
+    const resolved = resolveNightBlocks(raw, existingDates, ids, manualNightDates);
+
+    const blockForThoseDays = resolved.find((b) => {
+      const bDays = [...nightBlockDays(b).entries()].filter(([, s]) => s === "N").map(([d]) => d);
+      return bDays.some((d) => nDays.includes(d));
+    });
+    expect(blockForThoseDays?.employeeId).toBe("emp-1");
+  });
+
+  it("sin el 4º parámetro (compatibilidad), el comportamiento histórico de V/B sigue transfiriendo el bloque", () => {
+    // No regresión: si no se pasa manualNightDates, V/B reales (que no están
+    // en ese set) siguen causando la transferencia de siempre.
+    const ids = ["emp-1", "emp-2", "emp-3", "emp-4", "emp-5", "emp-6", "emp-7"];
+    const raw = computeNightBlocks(2026, 6, ids);
+    const firstBlock = raw.find((b) => b.employeeId === "emp-1")!;
+    const nDays = [...nightBlockDays(firstBlock).entries()]
+      .filter(([, s]) => s === "N")
+      .map(([d]) => d);
+    const existingDates = new Set(nDays.map((d) => `emp-1|${d}`));
+
+    const resolved = resolveNightBlocks(raw, existingDates, ids);
+
+    const blockForThoseDays = resolved.find((b) => {
+      const bDays = [...nightBlockDays(b).entries()].filter(([, s]) => s === "N").map(([d]) => d);
+      return bDays.some((d) => nDays.includes(d));
+    });
+    expect(blockForThoseDays?.employeeId).not.toBe("emp-1");
+  });
+});
+
+describe("SPEC-018 — una semana manual de N/NF que no coincide con ningún bloque calculado no se duplica", () => {
+  it("el motor completo no asigna N a otro empleado los mismos días que un N manual arbitrario", () => {
+    // Reproduce el caso reportado por el DM: Paco marca manualmente N/NF una
+    // semana completa que NO coincide con el bloque que le tocaría por
+    // rotación matemática. Antes del fix, otro empleado recibía N calculado
+    // esos mismos días (duplicado de cobertura nocturna).
+    const employees = make7Employees();
+    const locked = new Set<string>();
+    const existingAssignments = new Map<string, string>();
+    const manualNDays = [
+      "2026-06-08", "2026-06-09", "2026-06-10", "2026-06-11", "2026-06-12", "2026-06-13", "2026-06-14",
+    ];
+    for (const d of manualNDays) {
+      locked.add(`emp-1|${d}`);
+      existingAssignments.set(`emp-1|${d}`, d === "2026-06-13" || d === "2026-06-14" ? "NF" : "N");
+    }
+    const result = generateMonthSchedule(employees, 2026, 6, locked, new Set(), [], undefined, {
+      existingAssignments,
+    });
+
+    for (const d of manualNDays) {
+      const othersOnNight = result.filter(
+        (a) => toDateStr(a.date) === d && a.employeeId !== "emp-1" && normalizeShift(a.shiftType) === "N"
+      );
+      expect(othersOnNight, `día ${d}: no debería haber otro empleado en N`).toHaveLength(0);
+    }
+  });
+});
+
 describe("generateMonthSchedule — vacaciones en bloque de noches transfieren el bloque", () => {
   it("el empleado con vacaciones en su semana de noches no aparece como N", () => {
     const emps = make7Employees();

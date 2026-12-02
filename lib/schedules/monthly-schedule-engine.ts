@@ -193,8 +193,18 @@ export function generateMonthSchedule(
   // Compute the mathematical rotation, then resolve conflicts: if an employee
   // has any locked day (V, B, manual D…) in their 7 N-shift days, the entire
   // block transfers to the employee who has gone longest without night shifts.
+  // SPEC-018: a manual N/NF confirmation is NOT a conflict — compute which
+  // locked days are actually manual night shifts so resolveNightBlocks can
+  // tell them apart from real conflicts (V/B/manual D…).
+  const manualNightDates = new Set<string>();
+  for (const key of existingDates) {
+    const existingShift = options.existingAssignments?.get(key);
+    if (existingShift && normalizeShift(existingShift) === "N") {
+      manualNightDates.add(key);
+    }
+  }
   const rawNightBlocks = computeNightBlocks(year, month, nightOrder);
-  const nightBlocks = resolveNightBlocks(rawNightBlocks, existingDates, nightOrder);
+  const nightBlocks = resolveNightBlocks(rawNightBlocks, existingDates, nightOrder, manualNightDates);
 
   // Map: "empId|YYYY-MM-DD" → base shift from night plan
   // N takes priority over D: a night shift must never be overwritten by a rest day
