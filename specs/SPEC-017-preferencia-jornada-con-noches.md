@@ -6,7 +6,7 @@
 |-------|-------|
 | ID | SPEC-017 |
 | Tipo | feature |
-| Estado | in-progress |
+| Estado | done — desplegado a producción |
 | Prioridad | media |
 | Agentes asignados | @orchestrator, @qa, @devlead, @backend, @frontend |
 | Fecha de creación | 2026-12-01 |
@@ -184,3 +184,4 @@ vez de Mañana/Tarde**.
 |-------|-------|--------|
 | 2026-12-01 | @orchestrator | Creación de la spec a partir de una petición del DM. DM confirma que JN comparte rotación de noches con M/T (no separada) y que fuera del bloque de noche el empleado trabaja en turno J, no M/T. Estado → `ready`, candidata a Sprint-08, a secuenciar después de SPEC-016 por tocar el mismo módulo. |
 | 2026-12-02 | @backend + @frontend + @qa | Todos los AC completados en rama `sprint-8-fixes-y-jornada-noches`, secuenciada después de SPEC-016 como estaba previsto. Cambios: `VALID_SHIFT_PREFERENCES` añade `"JN"` (`lib/employees/business-logic.ts`); selector de preferencia en `app/admin/page.tsx` añade la opción "Jornada con noches"; `eligibleForNights` en `monthly-schedule-engine.ts` ya incluía `JN` sin cambios (solo excluye `"J"` explícitamente); `pickWorkdayShift` (`workday-shifts.ts`) y `pickWeekendShift` (`weekend-packs.ts`) tratan `JN` igual que `J` fuera de su bloque de noche (devuelven `J`/`D`); los 6 puntos restantes del motor que excluían `shiftPreference === "J"` de M/T (paquetes de fin de semana, reparación de cobertura, swap M↔T) se extendieron a excluir también `"JN"`, porque esas rutas son específicas de M/T y JN nunca debe recibir esos turnos fuera de su bloque nocturno. TDD: 6 tests unitarios nuevos en `generate.test.ts` (describe `SPEC-017`), verificados contra el código revertido para confirmar que detectan la regresión (JN recibía M/T en 17 de 30 días sin el fix). 1 test E2E nuevo (`tests/e2e/sprint-8.spec-017-jornada-con-noches.spec.ts`, CP-194) verifica que la opción aparece en el selector y persiste. Suite completa en verde: 540 unit (534 + 6 nuevos) + 130 e2e (1 skipped), verificado con `--workers=1`. |
+| 2026-12-02 | DM | Validación manual contra una copia aislada de los datos reales de producción: Paco cambiado a JN, generado el mes y confirmado que entra en rotación de noches y trabaja en jornada normal el resto de días, nunca M/T. Durante esta validación se detectó el bug adicional de rotación de noches con manuales (ver SPEC-018). Estado → `done`, mergeada a `main` y desplegada a producción como parte del cierre de Sprint-08. |

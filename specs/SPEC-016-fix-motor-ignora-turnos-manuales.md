@@ -6,7 +6,7 @@
 |-------|-------|
 | ID | SPEC-016 |
 | Tipo | bug |
-| Estado | in-progress |
+| Estado | done — desplegado a producción |
 | Prioridad | alta |
 | Agentes asignados | @orchestrator, @qa, @devlead, @backend |
 | Fecha de creación | 2026-12-01 |
@@ -203,3 +203,4 @@ contadores (p. ej. Antonio con 13 M frente a 2-3 del resto):
 |-------|-------|--------|
 | 2026-12-01 | @orchestrator | Creación de la spec a partir de un bug reportado por el DM, con capturas de un cuadrante real. Causa raíz ya localizada en `monthly-schedule-engine.ts` L811-817 (celdas bloqueadas no actualizan `cov`/`state`). Estado → `ready`, candidata a Sprint-08, prioridad alta por impacto funcional directo en la generación automática. |
 | 2026-12-02 | @backend + @qa | Todos los AC completados en rama `sprint-8-fixes-y-jornada-noches`. Fix: en la rama "Priority 1" (celda bloqueada por manual/V/B), si `options.existingAssignments` tiene el turno real de esa celda, se llama a `_updateState` con él (actualiza `cov.M`/`cov.T`, `state.mCount`/`tCount`/`weekShift`) antes de continuar — en vez de solo resetear `consecutiveShift`/`consecutiveCount` como antes. V/B no se ven afectados porque `_updateState` únicamente actualiza contadores para M/T. TDD: 5 tests nuevos en `tests/unit/scheduler/generate.test.ts` (describe `SPEC-016`), verificados manualmente contra el código revertido (con `git stash`) para confirmar que 2 de ellos fallan sin el fix (AC-01/02 y AC-04) — usan un caso mínimo de 3 empleados para aislar la señal del ruido natural de la rotación de noches de 7 empleados, que enmascaraba el efecto en un primer intento. Test E2E nuevo `tests/e2e/sprint-8.spec-016-turnos-manuales.spec.ts` (CP-193) como smoke de integración (UI → API → BD), aunque no detecta la regresión con la misma precisión que los unitarios por el no-determinismo del motor con los 7 empleados sembrados. Suite completa en verde: 533 unit (528 + 5 nuevos) + 128 e2e (1 skipped, incluye CP-193), verificado también con `--workers=1` para evitar el flake de concurrencia preexistente documentado en SPEC-015. |
+| 2026-12-02 | DM | Validación manual contra una copia aislada de los datos reales de producción: marcó manualmente una semana de M antes de generar y confirmó que el motor ya no duplica cobertura ni descompensa el balance del resto de la plantilla, reproduciendo el escenario exacto de sus capturas originales. Estado → `done`, mergeada a `main` y desplegada a producción como parte del cierre de Sprint-08. |

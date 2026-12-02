@@ -6,7 +6,7 @@
 |-------|-------|
 | ID | SPEC-015 |
 | Tipo | bug |
-| Estado | in-progress |
+| Estado | done — desplegado a producción |
 | Prioridad | media |
 | Agentes asignados | @orchestrator, @qa, @frontend |
 | Fecha de creación | 2026-12-01 |
@@ -115,3 +115,4 @@ para **no tener que navegar manualmente cada vez que entro a la app**.
 |-------|-------|--------|
 | 2026-12-01 | @orchestrator | Creación de la spec a partir de un bug reportado por el DM. Causa raíz ya localizada (`app/page.tsx` L252-253). Estado → `ready`, candidata a Sprint-08. |
 | 2026-12-01 | @backend + @qa | AC-01/02/03 completados en rama `sprint-8-fixes-y-jornada-noches`: `app/page.tsx` ahora inicializa `year`/`month` con `new Date()`. Nuevo test E2E dedicado `tests/e2e/sprint-8.spec-015-mes-actual.spec.ts` (CP-191/192) con fecha simulada vía `page.clock`. Se creó `tests/e2e/fixtures/base.ts` para fijar el reloj en Mayo 2026 en el resto de la suite E2E existente, que asumía ese mes implícitamente — evita reescribir ~20 specs. Suite completa en verde: 528 unit + 128 e2e (1 skipped), 0 regresiones, verificado también con `--workers=1` para descartar el flake de concurrencia preexistente (ya presente en `main` bajo 2 workers, no introducido por este cambio). Estado → `in-progress` (pendiente validación manual del DM, igual criterio que specs anteriores). |
+| 2026-12-02 | DM | Validación manual contra una copia aislada de los datos reales de producción (`docker cp` del volumen, nunca contra el contenedor real): al entrar, el cuadrante abre en el mes actual en vez de mayo 2026, confirmado con los empleados reales. Estado → `done`, mergeada a `main` y desplegada a producción como parte del cierre de Sprint-08. |
