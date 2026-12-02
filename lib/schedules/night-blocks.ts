@@ -125,14 +125,27 @@ export function computeNightBlocks(
  *  - Max 1 employee on N per day (no overlapping N-days between resolved blocks)
  *  - An employee with a conflict does not get assigned that block
  *
- * @param rawBlocks     Output of computeNightBlocks (chronological order)
- * @param existingDates Set of "empId|YYYY-MM-DD" that are locked (V, B, manual)
- * @param nightOrder    Ordered employee IDs for the night rotation
+ * SPEC-018 fix: a day in `existingDates` is only treated as a conflict that
+ * forces transferring the block away from its original employee when it is
+ * NOT a manual N/NF confirmation for that same employee (`manualNightDates`).
+ * Before this fix, an employee manually confirming the N/NF shift that the
+ * rotation would already assign them was treated the same as a real
+ * conflict (vacation/leave), so the block was transferred to someone else
+ * anyway — duplicating night coverage on those days.
+ *
+ * @param rawBlocks          Output of computeNightBlocks (chronological order)
+ * @param existingDates      Set of "empId|YYYY-MM-DD" that are locked (V, B, manual)
+ * @param nightOrder         Ordered employee IDs for the night rotation
+ * @param manualNightDates   Set of "empId|YYYY-MM-DD" where the employee has a
+ *                            manual N/NF shift confirmed — a subset of
+ *                            `existingDates` that must NOT be treated as a
+ *                            conflict for that same employee.
  */
 export function resolveNightBlocks(
   rawBlocks: NightBlock[],
   existingDates: Set<string>,
-  nightOrder: string[]
+  nightOrder: string[],
+  manualNightDates: Set<string> = new Set()
 ): NightBlock[] {
   if (nightOrder.length === 0) return rawBlocks;
   if (existingDates.size === 0) return rawBlocks; // fast-path: no conflicts possible
@@ -143,6 +156,19 @@ export function resolveNightBlocks(
   for (const id of nightOrder) lastBlockMs.set(id, -Infinity);
 
   const resolved: NightBlock[] = [];
+
+  // Dates (plain "YYYY-MM-DD", any employee) already claimed by a manual
+  // N/NF confirmation. If a DIFFERENT employee's calculated block lands on
+  // one of these days, that is a real conflict — someone already confirmed
+  // the night shift that day, so no one else should also get a night block
+  // there (prevents duplicate night coverage on days outside the manual
+  // employee's own calculated block — SPEC-018).
+  const manualNightDatesByDate = new Set<string>();
+  for (const key of manualNightDates) {
+    const sep = key.lastIndexOf("|");
+    if (sep === -1) continue;
+    manualNightDatesByDate.add(key.slice(sep + 1));
+  }
 
   // Process blocks in chronological order so "busyOnNights" is always accurate.
   const sorted = [...rawBlocks].sort((a, b) => a.startFriday.getTime() - b.startFriday.getTime());
@@ -156,9 +182,16 @@ export function resolveNightBlocks(
       .map(([dateStr]) => dateStr);
 
     // ── Check original employee for conflicts ─────────────────────────────────
-    const originalConflict = nDays.some((d) =>
-      existingDates.has(`${block.employeeId}|${d}`)
-    );
+    // A manual N/NF confirmation for THIS employee on THIS day is not a
+    // conflict — it's the employee confirming the shift the rotation would
+    // already give them. But a manual N/NF confirmed by a DIFFERENT employee
+    // on one of this block's days IS a conflict: that day's night coverage
+    // is already claimed.
+    const originalConflict = nDays.some((d) => {
+      const key = `${block.employeeId}|${d}`;
+      if (existingDates.has(key) && !manualNightDates.has(key)) return true;
+      return manualNightDatesByDate.has(d) && !manualNightDates.has(key);
+    });
 
     // Also check if this employee was already assigned another block whose days
     // overlap with this block's N-days (e.g. received a transferred block from a
@@ -198,9 +231,11 @@ export function resolveNightBlocks(
 
     let assigned = false;
     for (const candidateId of candidates) {
-      const candidateConflict = nDays.some((d) =>
-        existingDates.has(`${candidateId}|${d}`)
-      );
+      const candidateConflict = nDays.some((d) => {
+        const key = `${candidateId}|${d}`;
+        if (existingDates.has(key) && !manualNightDates.has(key)) return true;
+        return manualNightDatesByDate.has(d) && !manualNightDates.has(key);
+      });
       if (!candidateConflict) {
         resolved.push({ employeeId: candidateId, startFriday: block.startFriday });
         const prev = lastBlockMs.get(candidateId) ?? -Infinity;

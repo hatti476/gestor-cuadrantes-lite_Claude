@@ -3,7 +3,7 @@
  * Covers: BUG-45, BUG-46, BUG-47, BUG-49
  */
 
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures/base";
 import { loginAsAdmin, generateScheduleAndWait, screenshotOnFail } from "./helpers";
 
 // ── BUG-45: RatesLegend alignment ──────────────────────────────────────────────

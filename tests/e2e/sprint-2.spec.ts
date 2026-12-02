@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures/base";
 import { USERS, ROUTES } from "./config";
 import { deleteUserByEmail, login, paintCellWithPalette, screenshotOnFail, waitForGridOrUnpublished } from "./helpers";
 import { loginAs as loginAsRole } from "./helpers/auth-utils";

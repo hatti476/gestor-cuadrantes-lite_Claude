@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures/base";
 import { USERS, SHIFT_COLORS } from "./config";
 import { login, screenshotOnFail } from "./helpers";
 

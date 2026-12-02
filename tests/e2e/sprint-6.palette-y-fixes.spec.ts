@@ -14,7 +14,7 @@
  * CP-N05 — El CSV exportado incluye la columna "Paga extra"
  */
 
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures/base";
 import fs from "fs";
 import { ROUTES } from "./config";
 import { loginAsAdmin, screenshotOnFail } from "./helpers";

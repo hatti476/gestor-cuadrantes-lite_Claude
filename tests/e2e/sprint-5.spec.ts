@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures/base";
 import { ROUTES } from "./config";
 import { loginAsAdmin, loginAsTech } from "./helpers";
 

@@ -4,7 +4,7 @@
  *         CHG-02 (separador mensual más grueso en vista ampliada).
  */
 
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures/base";
 import { loginAsAdmin, screenshotOnFail } from "./helpers";
 
 // ── CHG-01: Sombreado de fines de semana más marcado ─────────────────────────

@@ -193,8 +193,18 @@ export function generateMonthSchedule(
   // Compute the mathematical rotation, then resolve conflicts: if an employee
   // has any locked day (V, B, manual D…) in their 7 N-shift days, the entire
   // block transfers to the employee who has gone longest without night shifts.
+  // SPEC-018: a manual N/NF confirmation is NOT a conflict — compute which
+  // locked days are actually manual night shifts so resolveNightBlocks can
+  // tell them apart from real conflicts (V/B/manual D…).
+  const manualNightDates = new Set<string>();
+  for (const key of existingDates) {
+    const existingShift = options.existingAssignments?.get(key);
+    if (existingShift && normalizeShift(existingShift) === "N") {
+      manualNightDates.add(key);
+    }
+  }
   const rawNightBlocks = computeNightBlocks(year, month, nightOrder);
-  const nightBlocks = resolveNightBlocks(rawNightBlocks, existingDates, nightOrder);
+  const nightBlocks = resolveNightBlocks(rawNightBlocks, existingDates, nightOrder, manualNightDates);
 
   // Map: "empId|YYYY-MM-DD" → base shift from night plan
   // N takes priority over D: a night shift must never be overwritten by a rest day
@@ -226,7 +236,10 @@ export function generateMonthSchedule(
 
   // ── Night block continuity from prevMonthTail ─────────────────────────────
   // Extracted to cross-month.ts → applyCrossMonthNightBlocks
-  applyCrossMonthNightBlocks(prevMonthTail, year, month, existingDates, nightPlan, crossMonthRestDates);
+  // SPEC-018: pass manualNightDates so a trailing night block from the
+  // previous month does not continue into a day another employee has
+  // manually confirmed as their own N/NF shift.
+  applyCrossMonthNightBlocks(prevMonthTail, year, month, existingDates, nightPlan, crossMonthRestDates, manualNightDates);
 
   // ── Prev-month trailing state ─────────────────────────────────────────────
   // Extracted to cross-month.ts → buildPrevMonthTrailingState
@@ -495,7 +508,8 @@ export function generateMonthSchedule(
 
     const availableForPackage = (enforceRestWindow: boolean): ScheduleEmployee[] =>
       sortedEmps.filter((e) => {
-        if (e.shiftPreference === "J") return false;
+        // SPEC-017: JN never works weekend packages outside its night block.
+        if (e.shiftPreference === "J" || e.shiftPreference === "JN") return false;
         if (packageDates.length === 0) return false;
 
         for (const packageDate of packageDates) {
@@ -659,7 +673,7 @@ export function generateMonthSchedule(
       if (targetShift === "TF" && cov.T >= 1) return false;
 
       const employee = sortedEmps.find((e) => e.id === employeeId);
-      if (!employee || employee.shiftPreference === "J") return false;
+      if (!employee || employee.shiftPreference === "J" || employee.shiftPreference === "JN") return false;
 
       for (const packageDateStr of packageDateStrs) {
         if (packageDateStr < toDateStr(date)) continue;
@@ -808,11 +822,24 @@ export function generateMonthSchedule(
       const key = `${emp.id}|${dateStr}`;
       const state = stateMap.get(emp.id)!;
 
-      // Priority 1: existing / locked (manual, V, B) — skip, do not emit
+      // Priority 1: existing / locked (manual, V, B) — skip, do not emit.
+      // SPEC-016 fix: a locked M/T/N shift must still count toward the day's
+      // coverage (cov.M/cov.T) and the employee's quotas/weekly consistency
+      // (mCount/tCount/weekShift) — otherwise the rest of the month is
+      // generated as if that slot were still uncovered (duplicate M/T the
+      // same day) and the employee's real M/T load is ignored (quota
+      // imbalance). V/B/D are unaffected: normalizeShift leaves them as-is
+      // and _updateState only touches cov/mCount/tCount for M/T.
       if (existingDates.has(key)) {
-        // Reset consecutive tracking conservatively
-        state.consecutiveShift = null;
-        state.consecutiveCount = 0;
+        const existingShift = options.existingAssignments?.get(key) ?? null;
+        if (existingShift) {
+          _updateState(state, existingShift, wKey, cov);
+        } else {
+          // No se conoce el turno real (solo que está bloqueado) — mantener
+          // el reset conservador.
+          state.consecutiveShift = null;
+          state.consecutiveCount = 0;
+        }
         continue;
       }
 
@@ -1021,7 +1048,7 @@ export function generateMonthSchedule(
     if (forcedRestDates.has(key)) return false;
 
     const employee = sortedEmps.find((e) => e.id === employeeId);
-    if (!employee || employee.shiftPreference === "J") return false;
+    if (!employee || employee.shiftPreference === "J" || employee.shiftPreference === "JN") return false;
 
     const targetBase = normalizeShift(targetShift);
     const previousShift = getGeneratedOrExistingShift(employeeId, addDays(date, -1));
@@ -1166,7 +1193,7 @@ export function generateMonthSchedule(
             if (existingDates.has(key)) return false;
             if (forcedRestDates.has(key)) return false; // HARD: never convert forced rest to work
             if (nightPlan.has(key)) return false; // night-block days (pre/post-rest) cannot become work
-            if (employee.shiftPreference === "J") return false;
+            if (employee.shiftPreference === "J" || employee.shiftPreference === "JN") return false;
             // Transition safety: never create an invalid shift sequence (e.g. N→M)
             const lrPrev = getGeneratedOrExistingShift(employee.id, addDays(date, -1));
             if (lrPrev && isValidShiftType(lrPrev) && isValidShiftType(targetShift)) {
@@ -1370,7 +1397,7 @@ export function generateMonthSchedule(
     const pkgPrev2Wk = toDateStr(addDays(fromDateStr(pkgWk), -14));
 
     const isValidCandidate = (employee: ScheduleEmployee): boolean => {
-      if (employee.id === employeeId || employee.shiftPreference === "J") return false;
+      if (employee.id === employeeId || employee.shiftPreference === "J" || employee.shiftPreference === "JN") return false;
       return packageDates.every((date) => {
         const targetShift = applyChristmasSpecialRule(targetBase === "M" ? "MF" : "TF", date);
         return canRepairCoverageWithShift(employee.id, date, targetShift);
@@ -1617,7 +1644,7 @@ export function generateMonthSchedule(
           if (existingDates.has(key)) continue;
           if (nightPlan.has(key)) continue;
           if (forcedRestDates.has(key)) continue;
-          if (emp.shiftPreference === "J") continue;
+          if (emp.shiftPreference === "J" || emp.shiftPreference === "JN") continue;
 
           const prevShift = getGeneratedOrExistingShift(emp.id, addDays(date, -1));
           if (prevShift && isValidShiftType(prevShift) && isValidShiftType(toShift)) {

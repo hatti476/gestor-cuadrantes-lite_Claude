@@ -6,7 +6,7 @@
  * corta antes de leer el body, así que estos tests no modifican datos.
  */
 
-import { test, expect, Page } from "@playwright/test";
+import { test, expect, type Page } from "./fixtures/base";
 import { loginAsAdmin, loginAsTech, loginAsViewer } from "./helpers";
 
 type Method = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";

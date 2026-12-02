@@ -249,8 +249,9 @@ export default function HomePage() {
   const router = useRouter();
   const { showToast } = useToast();
 
-  const [year, setYear] = useState(2026);
-  const [month, setMonth] = useState(5);
+  const now = new Date();
+  const [year, setYear] = useState(now.getFullYear());
+  const [month, setMonth] = useState(now.getMonth() + 1);
 
   // canEdit: solo ADMIN puede editar (RF-04)
   const canEdit = isAdmin;

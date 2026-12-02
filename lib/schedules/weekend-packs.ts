@@ -35,8 +35,9 @@ export function pickWeekendShift(
 ): string {
   const pref = emp.shiftPreference ?? null;
 
-  // Jornada (J): only works Mon–Fri, always rests on weekends/holidays
-  if (pref === "J") return "D";
+  // Jornada (J) and Jornada con noches (JN, SPEC-017) outside an active
+  // night block: only work Mon–Fri, always rest on weekends/holidays.
+  if (pref === "J" || pref === "JN") return "D";
 
   const mOpen = cov.M < 1;
   const tOpen = cov.T < 1;

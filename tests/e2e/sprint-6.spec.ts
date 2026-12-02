@@ -7,7 +7,7 @@
  * CP-46 — ADMIN puede crear un empleado con rol ADMIN
  */
 
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures/base";
 import { USERS } from "./config";
 import { deleteUserByEmail, login, screenshotOnFail } from "./helpers";
 

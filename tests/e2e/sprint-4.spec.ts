@@ -5,7 +5,7 @@
  *         AC-09 (vista multi-mes funcional para TECNICO y VIEWER).
  */
 
-import { test, expect, Page } from "@playwright/test";
+import { test, expect, type Page } from "./fixtures/base";
 import { loginAsAdmin, loginAsTech, loginAsViewer } from "./helpers";
 
 const BTN_EXPANDED = '[data-testid="btn-expanded-view"]';

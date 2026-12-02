@@ -31,6 +31,7 @@ const SHIFT_PREF_OPTIONS = [
   { value: "M", label: "Mañanas" },
   { value: "T", label: "Tardes" },
   { value: "J", label: "Jornada" },
+  { value: "JN", label: "Jornada con noches" },
 ];
 
 function PasswordModal({ user, onClose }: { user: AdminUser; onClose: () => void }) {

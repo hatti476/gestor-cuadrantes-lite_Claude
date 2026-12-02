@@ -4,6 +4,42 @@ Todos los cambios relevantes de este proyecto se documentan en este archivo.
 
 Formato inspirado en Keep a Changelog y versionado semántico.
 
+## [Unreleased] — Sprint 8 (SPEC-015/016/017/018, fixes de generación y jornada con noches)
+
+### Added
+- **Preferencia de turno "Jornada con noches" (JN)** (SPEC-017): nuevo valor en
+  `shiftPreference`, seleccionable desde el formulario de administración de empleados. Un
+  empleado JN entra en la misma rotación de bloques de noche que M/T/sin preferencia, y
+  fuera de su bloque de noche activo trabaja en turno `J` (jornada normal) — nunca M ni T.
+
+### Fixed
+- **El cuadrante abría siempre en Mayo 2026, no en el mes actual** (SPEC-015): `app/page.tsx`
+  tenía `year`/`month` fijos en vez de calcularlos a partir de la fecha real del sistema.
+- **El motor de generación duplicaba cobertura y descompensaba el balance con turnos
+  manuales de M/T** (SPEC-016): al encontrar una celda con un turno M/T marcado a mano, el
+  motor la saltaba sin actualizar la cobertura del día ni las cuotas del empleado, por lo
+  que asignaba cobertura de más y rompía el reparto del resto del mes para empleados con
+  turnos manuales previos. V/B no se veían afectados.
+- **La rotación de bloques de noche ignoraba los turnos N/NF manuales** (SPEC-018, mismo
+  problema de fondo que SPEC-016 pero en noches, detectado al validar con una copia de los
+  datos reales de producción): una semana de N/NF marcada a mano podía duplicarse con el
+  bloque calculado de otro empleado, tanto si coincidía con el bloque natural propio, como
+  si era una semana arbitraria, como en la continuidad de bloque entre meses consecutivos.
+
+### Tests
+- Unit: 17 tests nuevos repartidos en `tests/unit/scheduler/generate.test.ts`,
+  `tests/unit/lib/employees-business-logic.test.ts` y
+  `tests/unit/schedules/cross-month-nights.test.ts` (describes `SPEC-016`/`SPEC-017`/
+  `SPEC-018`), todos verificados contra el código revertido para confirmar que detectan la
+  regresión que arreglan.
+- E2E: `sprint-8.spec-015-mes-actual.spec.ts`, `sprint-8.spec-016-turnos-manuales.spec.ts`,
+  `sprint-8.spec-017-jornada-con-noches.spec.ts`, `sprint-8.spec-018-noches-manuales.spec.ts`
+  (nuevos) — CP-191 a CP-195. Nuevo fixture compartido `tests/e2e/fixtures/base.ts` que fija
+  el reloj del navegador en Mayo 2026 para la suite E2E existente (que asumía ese mes
+  implícitamente), evitando reescribir ~20 specs tras SPEC-015.
+- 545 tests unitarios + 131 E2E en verde. Validado además contra una copia aislada de los
+  datos reales de producción (nunca contra el contenedor real) antes del despliegue.
+
 ## [Unreleased] — Sprint 7 (SPEC-013 + SPEC-014, dependencias y balance de jornadas)
 
 ### Security

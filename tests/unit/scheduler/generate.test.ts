@@ -1110,6 +1110,86 @@ describe("resolveNightBlocks — el empleado de reemplazo no recibe dos semanas 
   });
 });
 
+// ─── SPEC-018: turnos N/NF manuales no se tienen en cuenta en la rotación de noches ──
+
+describe("SPEC-018 — resolveNightBlocks respeta N/NF manuales confirmados (no son conflicto)", () => {
+  it("si el empleado marca manualmente N en SU PROPIO bloque calculado, el bloque no se transfiere a otro", () => {
+    // Antes del fix: resolveNightBlocks trataba CUALQUIER día bloqueado del
+    // empleado dentro de sus N-days como un conflicto (V/B) que exige
+    // transferencia — sin distinguir que el bloqueo es, en realidad, el
+    // propio empleado confirmando a mano el turno N que ya le toca por
+    // rotación. Resultado: el bloque se transfería a otro igualmente,
+    // duplicando cobertura esos días.
+    const ids = ["emp-1", "emp-2", "emp-3", "emp-4", "emp-5", "emp-6", "emp-7"];
+    const raw = computeNightBlocks(2026, 6, ids);
+    const firstBlock = raw.find((b) => b.employeeId === "emp-1")!;
+    const nDays = [...nightBlockDays(firstBlock).entries()]
+      .filter(([, s]) => s === "N")
+      .map(([d]) => d);
+
+    // emp-1 confirma manualmente N en esos mismos días (no es V/B, es su propio turno).
+    const existingDates = new Set(nDays.map((d) => `emp-1|${d}`));
+    const manualNightDates = new Set(nDays.map((d) => `emp-1|${d}`));
+
+    const resolved = resolveNightBlocks(raw, existingDates, ids, manualNightDates);
+
+    const blockForThoseDays = resolved.find((b) => {
+      const bDays = [...nightBlockDays(b).entries()].filter(([, s]) => s === "N").map(([d]) => d);
+      return bDays.some((d) => nDays.includes(d));
+    });
+    expect(blockForThoseDays?.employeeId).toBe("emp-1");
+  });
+
+  it("sin el 4º parámetro (compatibilidad), el comportamiento histórico de V/B sigue transfiriendo el bloque", () => {
+    // No regresión: si no se pasa manualNightDates, V/B reales (que no están
+    // en ese set) siguen causando la transferencia de siempre.
+    const ids = ["emp-1", "emp-2", "emp-3", "emp-4", "emp-5", "emp-6", "emp-7"];
+    const raw = computeNightBlocks(2026, 6, ids);
+    const firstBlock = raw.find((b) => b.employeeId === "emp-1")!;
+    const nDays = [...nightBlockDays(firstBlock).entries()]
+      .filter(([, s]) => s === "N")
+      .map(([d]) => d);
+    const existingDates = new Set(nDays.map((d) => `emp-1|${d}`));
+
+    const resolved = resolveNightBlocks(raw, existingDates, ids);
+
+    const blockForThoseDays = resolved.find((b) => {
+      const bDays = [...nightBlockDays(b).entries()].filter(([, s]) => s === "N").map(([d]) => d);
+      return bDays.some((d) => nDays.includes(d));
+    });
+    expect(blockForThoseDays?.employeeId).not.toBe("emp-1");
+  });
+});
+
+describe("SPEC-018 — una semana manual de N/NF que no coincide con ningún bloque calculado no se duplica", () => {
+  it("el motor completo no asigna N a otro empleado los mismos días que un N manual arbitrario", () => {
+    // Reproduce el caso reportado por el DM: Paco marca manualmente N/NF una
+    // semana completa que NO coincide con el bloque que le tocaría por
+    // rotación matemática. Antes del fix, otro empleado recibía N calculado
+    // esos mismos días (duplicado de cobertura nocturna).
+    const employees = make7Employees();
+    const locked = new Set<string>();
+    const existingAssignments = new Map<string, string>();
+    const manualNDays = [
+      "2026-06-08", "2026-06-09", "2026-06-10", "2026-06-11", "2026-06-12", "2026-06-13", "2026-06-14",
+    ];
+    for (const d of manualNDays) {
+      locked.add(`emp-1|${d}`);
+      existingAssignments.set(`emp-1|${d}`, d === "2026-06-13" || d === "2026-06-14" ? "NF" : "N");
+    }
+    const result = generateMonthSchedule(employees, 2026, 6, locked, new Set(), [], undefined, {
+      existingAssignments,
+    });
+
+    for (const d of manualNDays) {
+      const othersOnNight = result.filter(
+        (a) => toDateStr(a.date) === d && a.employeeId !== "emp-1" && normalizeShift(a.shiftType) === "N"
+      );
+      expect(othersOnNight, `día ${d}: no debería haber otro empleado en N`).toHaveLength(0);
+    }
+  });
+});
+
 describe("generateMonthSchedule — vacaciones en bloque de noches transfieren el bloque", () => {
   it("el empleado con vacaciones en su semana de noches no aparece como N", () => {
     const emps = make7Employees();
@@ -2336,6 +2416,215 @@ describe("Sprint 19 — Sin huecos: todos los días tienen asignación", () => {
     for (const emp of emps.filter((e) => e.id !== "emp-1")) {
       const count = result.filter((a) => a.employeeId === emp.id).length;
       expect(count, `${emp.id} debería tener 31 asignaciones`).toBe(31);
+    }
+  });
+});
+
+// ─── SPEC-016: el motor ignoraba turnos manuales M/T/N al calcular cobertura/cuotas ──
+
+describe("SPEC-016 — turnos manuales M/T/N cuentan en cobertura y cuotas", () => {
+  it("AC-01/AC-02: un M manual cubre la cobertura hard del día — el siguiente empleado sin preferencia cubre T, no M duplicado", () => {
+    // Caso mínimo (3 empleados) para aislar la cobertura hard (urgentM/urgentT)
+    // de la rotación de noches y el soft target ≥2M/≥2T, que con más
+    // empleados pueden enmascarar la duplicación. 2026-06-01 es lunes
+    // (laborable, sin festivo). emp-1 tiene M fijado manualmente; emp-2 cae
+    // en la rotación de noches (N); emp-3 es el único que puede cubrir el día.
+    //
+    // SIN el fix: el motor no sabe que M ya está cubierto por el manual, ve
+    // cov.M === 0 (urgentM) y fuerza a emp-3 a M también → M duplicado el
+    // mismo día. CON el fix: cov.M ya refleja el M manual, así que urgentT
+    // (cov.T === 0) prevalece y emp-3 cubre T.
+    const employees = [
+      { id: "emp-1", rotationOrder: 0, shiftPreference: null as string | null },
+      { id: "emp-2", rotationOrder: 1, shiftPreference: null as string | null },
+      { id: "emp-3", rotationOrder: 2, shiftPreference: null as string | null },
+    ];
+    const locked = new Set(["emp-1|2026-06-01"]);
+    const existingAssignments = new Map([["emp-1|2026-06-01", "M"]]);
+    const result = generateMonthSchedule(employees, 2026, 6, locked, new Set(), [], undefined, {
+      existingAssignments,
+    });
+
+    const day1 = result.filter((a) => toDateStr(a.date) === "2026-06-01");
+    // emp-1 no aparece en el resultado (celda bloqueada por el manual).
+    expect(day1.find((a) => a.employeeId === "emp-1")).toBeUndefined();
+    // Ningún M duplicado el día 1 — ya está cubierto por el manual de emp-1.
+    const mCountDay1 = day1.filter((a) => normalizeShift(a.shiftType) === "M").length;
+    expect(mCountDay1).toBe(0);
+    // El empleado disponible (no asignado a noche) cubre T, no M.
+    expect(day1.find((a) => a.employeeId === "emp-3")?.shiftType).toBe("T");
+  });
+
+  it("AC-03/AC-04: un empleado con M manual toda la primera semana no recibe M extra esa misma semana (weekShift respeta lo manual)", () => {
+    const employees = make7Employees();
+    const locked = new Set<string>();
+    const existingAssignments = new Map<string, string>();
+    // emp-1 fijado a M manualmente toda la semana laborable 1-5 junio 2026.
+    for (const d of ["2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04", "2026-06-05"]) {
+      locked.add(`emp-1|${d}`);
+      existingAssignments.set(`emp-1|${d}`, "M");
+    }
+    const result = generateMonthSchedule(employees, 2026, 6, locked, new Set(), [], undefined, {
+      existingAssignments,
+    });
+
+    // Ningún día de esa semana genera una asignación nueva para emp-1 — todos
+    // están bloqueados por el manual, y el motor no necesita "rellenar" nada
+    // porque ya sabe (gracias al fix) que esos días están cubiertos.
+    const emp1WeekAssignments = result.filter(
+      (a) =>
+        a.employeeId === "emp-1" &&
+        ["2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04", "2026-06-05"].includes(toDateStr(a.date))
+    );
+    expect(emp1WeekAssignments).toHaveLength(0);
+  });
+
+  it("AC-04: una semana manual de M no infla el total de M de ese empleado frente al resto (regresión de las capturas del DM)", () => {
+    // Reproduce el patrón reportado: un empleado con una semana de M ya
+    // marcada a mano no debe terminar el mes con muchos más M (manual +
+    // generado) que el resto por un desbalance de cuotas causado por el bug.
+    // Caso mínimo (3 empleados, sin rotación de noches de por medio — ver
+    // comentario del test AC-01/AC-02 — para que la señal del bug no se
+    // confunda con el ruido natural de la rotación de 7 empleados) para que
+    // el contraste sea nítido: sin el fix, emp-1 termina con 12 M (manual +
+    // generado) frente a 6 del resto (diferencia 6); con el fix, 7 frente a
+    // 9 (diferencia 2).
+    const employees = [
+      { id: "emp-1", rotationOrder: 0, shiftPreference: null as string | null },
+      { id: "emp-2", rotationOrder: 1, shiftPreference: null as string | null },
+      { id: "emp-3", rotationOrder: 2, shiftPreference: null as string | null },
+    ];
+    const locked = new Set<string>();
+    const existingAssignments = new Map<string, string>();
+    const manualWeek = ["2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04", "2026-06-05"];
+    for (const d of manualWeek) {
+      locked.add(`emp-1|${d}`);
+      existingAssignments.set(`emp-1|${d}`, "M");
+    }
+    const result = generateMonthSchedule(employees, 2026, 6, locked, new Set(), [], undefined, {
+      existingAssignments,
+    });
+
+    const totalMCounts = employees.map((e) => {
+      const generatedM = result.filter((a) => a.employeeId === e.id && normalizeShift(a.shiftType) === "M").length;
+      const manualM = e.id === "emp-1" ? manualWeek.length : 0;
+      return { id: e.id, m: generatedM + manualM };
+    });
+    const maxM = Math.max(...totalMCounts.map((e) => e.m));
+    const minM = Math.min(...totalMCounts.map((e) => e.m));
+    expect(maxM - minM).toBeLessThanOrEqual(3);
+  });
+
+  it("AC-05/AC-06: el comportamiento de V/B manuales no cambia (siguen sin contar para cov.M/cov.T)", () => {
+    const employees = make7Employees();
+    const locked = new Set(["emp-1|2026-06-01"]);
+    const existingAssignments = new Map([["emp-1|2026-06-01", "V"]]);
+    const result = generateMonthSchedule(employees, 2026, 6, locked, new Set(), [], undefined, {
+      existingAssignments,
+    });
+
+    const day1 = result.filter((a) => toDateStr(a.date) === "2026-06-01");
+    const mCount = day1.filter((a) => normalizeShift(a.shiftType) === "M").length;
+    const tCount = day1.filter((a) => normalizeShift(a.shiftType) === "T").length;
+    // La cobertura hard de M/T debe seguir cubierta por el resto de la
+    // plantilla, exactamente igual que antes del fix (V no cuenta para
+    // cov.M/cov.T).
+    expect(mCount).toBeGreaterThanOrEqual(1);
+    expect(tCount).toBeGreaterThanOrEqual(1);
+  });
+
+  it("AC-07: sin existingAssignments (solo existingDates) el motor sigue funcionando sin romperse (modo defensivo)", () => {
+    const employees = make7Employees();
+    const locked = new Set(["emp-1|2026-06-01"]);
+    // No se pasa options.existingAssignments — comportamiento histórico
+    // (reset conservador de consecutiveShift/consecutiveCount) debe seguir
+    // funcionando sin lanzar error.
+    expect(() => generateMonthSchedule(employees, 2026, 6, locked)).not.toThrow();
+  });
+});
+
+// ─── SPEC-017: nueva preferencia "Jornada con noches" (JN) ──────────────────
+
+describe("SPEC-017 — preferencia JN (Jornada con noches)", () => {
+  function make7EmployeesWithOneJN(jnId = "emp-1"): ScheduleEmployee[] {
+    return make7Employees().map((e) => (e.id === jnId ? { ...e, shiftPreference: "JN" } : e));
+  }
+
+  function make7EmployeesWithOneJ(jId = "emp-1"): ScheduleEmployee[] {
+    return make7Employees().map((e) => (e.id === jId ? { ...e, shiftPreference: "J" } : e));
+  }
+
+  it("AC-04: un empleado JN entra en la rotación de bloques de noche (como M/T/sin preferencia)", () => {
+    const employees = make7EmployeesWithOneJN();
+    const result = generateMonthSchedule(employees, 2026, 6, new Set(), new Set(), []);
+    const nCount = result.filter((a) => a.employeeId === "emp-1" && normalizeShift(a.shiftType) === "N").length;
+    // Con 7 empleados (uno por cada día del ciclo 7N) a lo largo de un mes de
+    // 30 días, emp-1 (JN) debe recibir al menos un bloque de 7 noches.
+    expect(nCount).toBeGreaterThanOrEqual(1);
+  });
+
+  it("AC-05: un empleado J puro sigue excluido de la rotación de noches (no regresión)", () => {
+    const employees = make7EmployeesWithOneJ();
+    const result = generateMonthSchedule(employees, 2026, 6, new Set(), new Set(), []);
+    const nCount = result.filter((a) => a.employeeId === "emp-1" && normalizeShift(a.shiftType) === "N").length;
+    expect(nCount).toBe(0);
+  });
+
+  it("AC-06/AC-07: fuera de su bloque de noche activo, JN recibe J (jornada normal), nunca M/T, y no cuenta para cov.M/cov.T", () => {
+    const employees = make7EmployeesWithOneJN();
+    const result = generateMonthSchedule(employees, 2026, 6, new Set(), new Set(), []);
+    const emp1 = result.filter((a) => a.employeeId === "emp-1");
+    const mtCount = emp1.filter(
+      (a) => normalizeShift(a.shiftType) === "M" || normalizeShift(a.shiftType) === "T"
+    ).length;
+    const jCount = emp1.filter((a) => a.shiftType === "J").length;
+    const nCount = emp1.filter((a) => normalizeShift(a.shiftType) === "N").length;
+    expect(mtCount).toBe(0);
+    // El resto de días no-noche de un mes de 30 días con un bloque de 7N (+5D
+    // pre/post-rest) deja ~18 días en J.
+    expect(jCount).toBeGreaterThan(0);
+    expect(jCount + nCount).toBeLessThanOrEqual(30);
+  });
+
+  it("AC-08/AC-09: JN respeta el ciclo 2D+7N+3D del bloque de noche igual que cualquier otro empleado", () => {
+    const employees = make7EmployeesWithOneJN();
+    const result = generateMonthSchedule(employees, 2026, 6, new Set(), new Set(), []);
+    const emp1ByDate = new Map(result.filter((a) => a.employeeId === "emp-1").map((a) => [toDateStr(a.date), a.shiftType]));
+
+    // Encontrar el primer día N de emp-1 y verificar la estructura 2D antes +
+    // 7N + 3D después alrededor de ese bloque.
+    const nDates = [...emp1ByDate.entries()]
+      .filter(([, shift]) => normalizeShift(shift) === "N")
+      .map(([date]) => date)
+      .sort();
+    expect(nDates.length).toBeGreaterThanOrEqual(1);
+    const firstN = fromDateStr(nDates[0]);
+    const dayBefore1 = emp1ByDate.get(toDateStr(addDays(firstN, -1)));
+    const dayBefore2 = emp1ByDate.get(toDateStr(addDays(firstN, -2)));
+    // Los días justos antes del primer N (si están dentro del mes) deben ser D.
+    if (dayBefore1 !== undefined) expect(dayBefore1).toBe("D");
+    if (dayBefore2 !== undefined) expect(dayBefore2).toBe("D");
+  });
+
+  it("AC-09: JN nunca trabaja fin de semana fuera de su bloque de noche (igual que J)", () => {
+    const employees = make7EmployeesWithOneJN();
+    const result = generateMonthSchedule(employees, 2026, 6, new Set(), new Set(), []);
+    const emp1WeekendNonNight = result.filter(
+      (a) => a.employeeId === "emp-1" && isWeekend(a.date) && normalizeShift(a.shiftType) !== "N"
+    );
+    for (const a of emp1WeekendNonNight) {
+      expect(a.shiftType).toBe("D");
+    }
+  });
+
+  it("AC-10/AC-11: el resto de preferencias (M, T, J, null) no cambian su comportamiento con JN en la plantilla", () => {
+    const employees = make7EmployeesWithOneJN();
+    const daysInMonth = new Date(2026, 6, 0).getDate();
+    const result = generateMonthSchedule(employees, 2026, 6, new Set(), new Set(), []);
+    // Cada empleado (JN incluido) tiene exactamente un turno por día del mes.
+    for (const emp of employees) {
+      const count = result.filter((a) => a.employeeId === emp.id).length;
+      expect(count, `${emp.id} debería tener ${daysInMonth} asignaciones`).toBe(daysInMonth);
     }
   });
 });

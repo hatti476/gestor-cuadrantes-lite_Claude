@@ -17,7 +17,7 @@
  *          vez de mostrar un acumulado obsoleto como si fuera el actual.
  */
 
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures/base";
 import fs from "fs";
 import { ROUTES } from "./config";
 import { loginAsAdmin, screenshotOnFail } from "./helpers";
